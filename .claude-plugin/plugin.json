@@ -1,0 +1,19 @@
+{
+  "name": "repro-receipt",
+  "version": "0.1.0",
+  "description": "Skeptical lab notary for experiment reproducibility: captures git/env provenance and SHA-256 digests, verifies runs with --rerun and numeric tolerance, diffs receipts, and exports secret-safe bundles.",
+  "author": {
+    "name": "Himanshu Tripathi"
+  },
+  "repository": "https://github.com/himanshu5trpth/repro-receipt",
+  "license": "MIT",
+  "keywords": [
+    "reproducibility",
+    "provenance",
+    "sha256",
+    "mlops",
+    "scientific-computing",
+    "ai-agent-skill",
+    "repro"
+  ]
+}

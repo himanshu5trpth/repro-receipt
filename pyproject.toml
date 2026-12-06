@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "repro-receipt"
+version = "0.1.0"
+description = "Skeptical lab notary for cryptographic experiment provenance, bounded rerun verification, and secret-safe reproducibility bundles."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "Himanshu Tripathi" }]
+keywords = ["reproducibility", "provenance", "sha256", "mlops", "ai-agent-skill"]
+
+[project.urls]
+Homepage = "https://github.com/himanshu5trpth/repro-receipt"
+Repository = "https://github.com/himanshu5trpth/repro-receipt"
+
+[project.scripts]
+repro = "repro:main"
+
+[tool.setuptools]
+package-dir = { "" = "repro-receipt/scripts" }
+py-modules = ["repro"]
+packages = ["engine"]

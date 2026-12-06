@@ -1,0 +1,13 @@
+{
+  "name": "repro-receipt-marketplace",
+  "owner": {
+    "name": "Himanshu Tripathi"
+  },
+  "plugins": [
+    {
+      "name": "repro-receipt",
+      "source": "./",
+      "description": "Skeptical lab notary for experiment reproducibility. Captures git/env provenance and SHA-256 digests into repro-receipt.json, verifies exact or rtol/atol runs, and exports secret-safe bundles."
+    }
+  ]
+}

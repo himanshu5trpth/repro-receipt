@@ -1,0 +1,15 @@
+{
+  "seed": 42,
+  "rtol": 1e-5,
+  "atol": 1e-8,
+  "timeout": 120,
+  "allow_dirty": false,
+  "format": "terminal",
+  "inputs": [
+    "data/features.csv"
+  ],
+  "outputs": [
+    "metrics.json",
+    "predictions.csv"
+  ]
+}

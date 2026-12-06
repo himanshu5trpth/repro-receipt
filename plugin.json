@@ -1,0 +1,18 @@
+{
+  "name": "repro-receipt",
+  "displayName": "Repro Receipt",
+  "version": "0.1.0",
+  "description": "Skeptical lab notary for experiment reproducibility. Captures git SHAs, environment locks, redacted commands, and SHA-256 input/output digests into repro-receipt.json, verifies runs with --rerun and rtol/atol tolerances, diffs receipts, and exports secret-safe verification bundles.",
+  "author": {
+    "name": "Himanshu Tripathi"
+  },
+  "homepage": "https://github.com/himanshu5trpth/repro-receipt",
+  "repository": "https://github.com/himanshu5trpth/repro-receipt",
+  "license": "MIT",
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "Run /repro to capture a cryptographic reproducibility receipt for this experiment",
+    "Verify repro-receipt.json with --rerun and generate an offline HTML receipt",
+    "Compare two receipts with repro diff and export a secret-safe verification bundle"
+  ]
+}

@@ -1,0 +1,54 @@
+$ repro --version
+Repro Receipt (repro) 0.1.0
+
+$ repro demo
+=== Repro Receipt v0.1.0 — Verification Ledger ===
+Verdict:    [VERIFIED_EXACT]
+Notary:     Notarized. Every byte, digest, and git SHA matches the original ledger. I almost believe you.
+Receipt:    examples/deterministic-experiment/repro-receipt.json (repro-8fa5552e4a54)
+Rerun:      yes (rtol=1e-05, atol=1e-08)
+
+Checks:
+  [PASS] recorded_execution Recorded command exited 0 in 0.281s.
+  [PASS] inputs             1/1 input(s) match SHA-256.
+  [SKIP] git_state          Directory is not a git repository.
+  [PASS] environment        Python 3.11.18 on Windows; 20 locked package(s) match.
+  [PASS] rerun              Rerun exited 0 in 0.204s.
+  [PASS] outputs            2 exact, 0 within tolerance, 0 mismatched out of 2 output(s).
+
+$ repro capture --cmd 'python run_ridge.py --seed 42' --inputs data/features.csv --outputs metrics.json predictions.csv --seed 42
+=== Repro Receipt v0.1.0 — Capture Receipt ===
+Receipt ID: repro-1f32b2f1b1d8
+Created:    2026-12-06T16:17:10Z
+Command:    python run_ridge.py --input data/features.csv --out-metrics metrics.json --out-preds predictions.csv --seed 42
+Exit Code:  0 (0.281s)
+Seed:       42
+Git:        none (branch=N/A, dirty=False)
+Env:        Python 3.11.18 on Windows AMD64 (20 pkgs)
+
+Inputs (1):
+  [IN ] data/features.csv  sha256=535d594e63d0  bytes=576
+Outputs (2):
+  [OUT] metrics.json  sha256=580e93af701a  bytes=246
+  [OUT] predictions.csv  sha256=30e7c2f2208e  bytes=832
+
+Notary Notes:
+  - Omitted 8 secret-named environment variable(s) from provenance.
+Saved receipt to repro-receipt.json
+
+$ repro verify --receipt repro-receipt.json --rerun --allow-dirty --format html --output repro-receipt.html
+Wrote output to repro-receipt.html
+
+$ repro bundle --receipt repro-receipt.json --bundle-out repro-bundle.zip --dry-run
+=== Repro Receipt v0.1.0 — Safe Artifact Bundle ===
+Bundle:   repro-bundle.zip [DRY-RUN]
+Receipt:  repro-1f32b2f1b1d8
+Total:    23247 byte(s) across 6 file(s)
+
+Included (Allowlisted):
+  [PACK] repro-receipt.json (receipt, 19903 B)
+  [PACK] VERIFY.md (docs, 1140 B)
+  [PACK] .github/workflows/repro-verify.yml (ci-template, 550 B)
+  [PACK] data/features.csv (input, 576 B)
+  [PACK] metrics.json (output, 246 B)
+  [PACK] predictions.csv (output, 832 B)

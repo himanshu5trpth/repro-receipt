@@ -1,0 +1,18 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "repro-receipt-marketplace",
+  "owner": {
+    "name": "Himanshu Tripathi"
+  },
+  "metadata": {
+    "description": "Install Repro Receipt directly from GitHub.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "repro-receipt",
+      "source": "./",
+      "description": "Capture git/env provenance and SHA-256 digests, verify reproducibility on disk or via --rerun, diff receipts, and export secret-safe verification bundles."
+    }
+  ]
+}
