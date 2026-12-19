@@ -8,7 +8,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .artifact_hasher import hash_artifact
+from .artifact_hasher import hash_artifact, load_reproignore, reproignore_note
 from .models import SCHEMA_VERSION, VERSION, CommandExecution, Receipt
 from .provenance import capture_env_provenance, capture_git_provenance, redact_command
 
@@ -112,7 +112,11 @@ def capture_run(
             f"Omitted {env_prov.omitted_secret_env_count} secret-named environment variable(s) from provenance."
         )
 
-    input_records = [hash_artifact(p, "input", cwd) for p in inputs]
+    ignore_patterns = load_reproignore(cwd)
+    if ignore_patterns:
+        notes.append(reproignore_note(ignore_patterns))
+
+    input_records = [hash_artifact(p, "input", cwd, ignore_patterns) for p in inputs]
     missing_inputs = [r.path for r in input_records if not r.exists]
 
     if dry_run:
@@ -134,7 +138,7 @@ def capture_run(
             environment=env_prov,
             execution=execution,
             inputs=input_records,
-            outputs=[hash_artifact(p, "output", cwd) for p in outputs],
+            outputs=[hash_artifact(p, "output", cwd, ignore_patterns) for p in outputs],
             notes=notes,
         )
         return receipt, (2 if missing_inputs else 0)
@@ -164,7 +168,7 @@ def capture_run(
         return receipt, 2
 
     execution = execute_bounded_command(cmd, cwd, seed=seed, timeout=timeout)
-    output_records = [hash_artifact(p, "output", cwd) for p in outputs]
+    output_records = [hash_artifact(p, "output", cwd, ignore_patterns) for p in outputs]
     missing_outputs = [r.path for r in output_records if not r.exists]
 
     if execution.timed_out:
