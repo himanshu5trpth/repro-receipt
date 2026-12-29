@@ -20,6 +20,7 @@ if not SCRIPTS_DIR.is_dir():
 
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from engine.artifact_hasher import hash_artifact, is_ignored, load_reproignore  # noqa: E402
 from engine.models import (  # noqa: E402
     DIRTY_GIT_STATE,
     ENV_DRIFT,
@@ -142,6 +143,56 @@ class TestReproEngine(unittest.TestCase):
             res_bad = verify_receipt(rpath, cwd=work, rerun=False, rtol=1e-5, atol=1e-8)
             self.assertEqual(res_bad.status, OUTPUT_MISMATCH)
             self.assertFalse(res_bad.passed)
+
+    def test_reproignore_skips_transient_files_in_directory_hashes(self) -> None:
+        self.assertTrue(is_ignored("__pycache__/mod.cpython-312.pyc", ["__pycache__"]))
+        self.assertTrue(is_ignored("sub/.DS_Store", [".DS_Store"]))
+        self.assertTrue(is_ignored("sub/x.pyc", ["*.pyc"]))
+        self.assertTrue(is_ignored("cache/tmp/a.bin", ["cache/tmp"]))
+        self.assertFalse(is_ignored("data/features.csv", ["__pycache__", "*.pyc", "cache/tmp"]))
+        self.assertFalse(is_ignored("Data.DS_Store.csv", [".DS_Store"]))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / ".reproignore").write_text(
+                "# transient files\n\n__pycache__/\n.DS_Store\n*.pyc\n", encoding="utf-8"
+            )
+            self.assertEqual(load_reproignore(work), ["__pycache__", ".DS_Store", "*.pyc"])
+
+            out = work / "out"
+            out.mkdir()
+            (out / "result.txt").write_text("42\n", encoding="utf-8")
+            cmd = f'"{sys.executable}" -c "print(1)"'
+            receipt, code = capture_run(cmd=cmd, cwd=work, outputs=["out"], timeout=30.0)
+            self.assertEqual(code, 0)
+            self.assertIn('.reproignore patterns active for directory hashing: ["__pycache__", ".DS_Store", "*.pyc"]', receipt.notes)
+            rpath = work / "repro-receipt.json"
+            rpath.write_text(json.dumps(receipt.to_dict(), indent=2), encoding="utf-8")
+
+            # Transient files appearing later must not cause a false mismatch
+            (out / ".DS_Store").write_bytes(b"\x00finder")
+            (out / "__pycache__").mkdir()
+            (out / "__pycache__" / "helper.cpython-312.pyc").write_bytes(b"\x00bytecode")
+            res = verify_receipt(rpath, cwd=work, rerun=False, allow_dirty=True)
+            self.assertEqual(res.output_diffs, [])
+            self.assertEqual(res.status, VERIFIED_EXACT)
+
+            # A real change is still caught
+            (out / "result.txt").write_text("43\n", encoding="utf-8")
+            res2 = verify_receipt(rpath, cwd=work, rerun=False, allow_dirty=True)
+            self.assertEqual(res2.status, OUTPUT_MISMATCH)
+
+            # Without patterns the transient files change the hash
+            plain = hash_artifact("out", "output", work)
+            ignored = hash_artifact("out", "output", work, ["__pycache__", ".DS_Store", "*.pyc"])
+            self.assertNotEqual(plain.sha256, ignored.sha256)
+            self.assertEqual(ignored.row_count, 1)
+
+            # Editing .reproignore afterwards is reported, and verify keeps the recorded patterns
+            (work / ".reproignore").write_text("*.txt\n", encoding="utf-8")
+            res3 = verify_receipt(rpath, cwd=work, rerun=False, allow_dirty=True)
+            self.assertTrue(any(c.name == "reproignore" and c.status == "WARN" for c in res3.checks))
+            self.assertEqual(res3.status, OUTPUT_MISMATCH)
 
     def test_failed_command_and_missing_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -144,6 +144,20 @@ Supported flags:
 - `--bundle-out FILE`, `--allowlist PATH...`, `--max-file-mb FLOAT`: Bundle destination and explicit size/path allowlist overrides.
 - `--config FILE`, `--output FILE`, `--format {terminal,json,markdown,html}`, `--verbose`, `--quiet`, `--dry-run`, `--help`, `--version`: Shared configuration, report destination, output format, verbosity, dry-run preview, and CLI metadata.
 
+### Ignoring transient files in directory hashes
+
+When an input or output is a directory, `repro` hashes every file under it. To keep cache files such as `.DS_Store` or `__pycache__/` from causing false mismatches, add a `.reproignore` file in the working directory with one glob pattern per line (blank lines and `#` comments are skipped):
+
+```text
+# transient files
+.DS_Store
+__pycache__/
+*.pyc
+cache/tmp
+```
+
+A pattern without `/` matches any file or folder name inside the hashed directory; a pattern with `/` matches a path relative to it. Matching uses `fnmatch` and is case-sensitive on every OS. Patterns apply only to directory artifacts, never to a file you declare directly. `capture` records the active patterns in the receipt's `notes`, and `verify` re-hashes directories with those recorded patterns, warning if `.reproignore` has changed since.
+
 ## Testing
 
 Run the standard-library test suite from the repository root:

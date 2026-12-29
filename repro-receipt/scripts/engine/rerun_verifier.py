@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .artifact_hasher import hash_artifact
+from .artifact_hasher import hash_artifact, load_reproignore, patterns_from_notes
 from .models import (
     DIRTY_GIT_STATE,
     ENV_DRIFT,
@@ -142,6 +142,20 @@ def verify_receipt(
     env_drift = False
     rerun_exec: CommandExecution | None = None
 
+    # Directory artifacts are re-hashed with the ignore patterns recorded at capture time, so a
+    # later edit to .reproignore cannot silently change what is compared.
+    ignore_patterns = patterns_from_notes(receipt.notes)
+    current_patterns = load_reproignore(base_dir)
+    if current_patterns != ignore_patterns:
+        checks.append(
+            VerificationCheck(
+                "reproignore",
+                "WARN",
+                f".reproignore now lists {current_patterns or 'no patterns'} but the receipt recorded "
+                f"{ignore_patterns or 'no patterns'}; directories are verified with the recorded patterns.",
+            )
+        )
+
     # 1. Execution state check
     if receipt.execution.exit_code is None and not rerun:
         not_run = True
@@ -170,7 +184,7 @@ def verify_receipt(
     else:
         in_ok = 0
         for exp in receipt.inputs:
-            cur = hash_artifact(exp.path, "input", base_dir)
+            cur = hash_artifact(exp.path, "input", base_dir, ignore_patterns)
             if not exp.exists:
                 input_mismatch = True
                 input_diffs.append({"path": exp.path, "reason": "missing_in_receipt", "expected": None, "actual": cur.sha256})
@@ -314,7 +328,7 @@ def verify_receipt(
         exact_count = 0
         tol_count = 0
         for exp in receipt.outputs:
-            cur = hash_artifact(exp.path, "output", base_dir)
+            cur = hash_artifact(exp.path, "output", base_dir, ignore_patterns)
             if not exp.exists:
                 output_mismatch = True
                 output_diffs.append({"path": exp.path, "reason": "missing_in_receipt", "expected": None, "actual": cur.sha256})

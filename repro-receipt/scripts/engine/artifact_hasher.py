@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import fnmatch
 import hashlib
 import json
 import math
@@ -12,6 +13,64 @@ from typing import Any
 from .models import ArtifactRecord
 
 CHUNK_SIZE = 65536
+REPROIGNORE_FILE = ".reproignore"
+REPROIGNORE_NOTE_PREFIX = ".reproignore patterns active for directory hashing: "
+
+
+def load_reproignore(cwd: Path) -> list[str]:
+    """Read glob patterns from `.reproignore` in cwd (one per line; blank lines and `#` comments skipped)."""
+    path = cwd / REPROIGNORE_FILE
+    if not path.is_file():
+        return []
+    patterns: list[str] = []
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        line = line.replace("\\", "/").strip("/")
+        if line and line not in patterns:
+            patterns.append(line)
+    return patterns
+
+
+def reproignore_note(patterns: list[str]) -> str:
+    """Receipt note recording the active ignore patterns (JSON list, so verify can read it back)."""
+    return REPROIGNORE_NOTE_PREFIX + json.dumps(patterns)
+
+
+def patterns_from_notes(notes: list[str]) -> list[str]:
+    """Recover the ignore patterns recorded by `reproignore_note`, or [] when none were recorded."""
+    for note in notes:
+        if note.startswith(REPROIGNORE_NOTE_PREFIX):
+            try:
+                data = json.loads(note[len(REPROIGNORE_NOTE_PREFIX):])
+            except json.JSONDecodeError:
+                return []
+            return [str(p) for p in data] if isinstance(data, list) else []
+    return []
+
+
+def is_ignored(rel_path: str, patterns: list[str]) -> bool:
+    """True if a POSIX path relative to the hashed directory matches any ignore pattern.
+
+    A pattern matches the whole relative path (`cache/*.tmp`) or any single path component
+    (`__pycache__`, `.DS_Store`, `*.pyc`). Matching is case-sensitive on every OS so the same
+    tree hashes the same everywhere.
+    """
+    if not patterns:
+        return False
+    parts = rel_path.split("/")
+    for pat in patterns:
+        if fnmatch.fnmatchcase(rel_path, pat):
+            return True
+        if "/" in pat:
+            # Also match a directory pattern against every parent prefix (e.g. `data/tmp`).
+            for i in range(1, len(parts)):
+                if fnmatch.fnmatchcase("/".join(parts[:i]), pat):
+                    return True
+        elif any(fnmatch.fnmatchcase(part, pat) for part in parts):
+            return True
+    return False
 
 
 def normalize_artifact_path(path_str: str, cwd: Path) -> tuple[str, Path]:
@@ -158,8 +217,16 @@ def _summarize_json(path: Path) -> tuple[int | None, dict[str, Any]]:
     }
 
 
-def hash_artifact(path_str: str, role: str, cwd: Path) -> ArtifactRecord:
-    """Hash an input or output file/directory with streaming SHA-256 and structural metadata."""
+def hash_artifact(
+    path_str: str,
+    role: str,
+    cwd: Path,
+    ignore_patterns: list[str] | None = None,
+) -> ArtifactRecord:
+    """Hash an input or output file/directory with streaming SHA-256 and structural metadata.
+
+    For directories, files matching `ignore_patterns` (see `is_ignored`) are left out of the hash.
+    """
     label, resolved = normalize_artifact_path(path_str, cwd)
     if not resolved.exists():
         return ArtifactRecord(
@@ -175,6 +242,8 @@ def hash_artifact(path_str: str, role: str, cwd: Path) -> ArtifactRecord:
         file_count = 0
         for item in sorted(p for p in resolved.rglob("*") if p.is_file()):
             rel = item.relative_to(resolved).as_posix()
+            if is_ignored(rel, ignore_patterns or []):
+                continue
             fhash, fsize, _ = _stream_file_hash_and_lines(item)
             h.update(f"{rel}:{fhash}:{fsize}\n".encode("utf-8"))
             total_size += fsize
