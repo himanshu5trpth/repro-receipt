@@ -167,6 +167,21 @@ def capture_package_snapshot() -> dict[str, str]:
     return dict(sorted(packages.items()))
 
 
+def capture_lockfile_snapshot(cwd: Path) -> dict[str, str]:
+    """Hash supported lockfiles at the working directory root, without saving contents."""
+    lockfiles: dict[str, str] = {}
+    for name in ("environment.yml", "poetry.lock", "uv.lock"):
+        path = cwd / name
+        if path.is_symlink() or not path.is_file():
+            continue
+        digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(65536), b""):
+                digest.update(chunk)
+        lockfiles[name] = digest.hexdigest()
+    return lockfiles
+
+
 def capture_env_provenance(cwd: Path) -> EnvProvenance:
     """Capture Python, OS/CPU, package lock snapshot, and non-secret env var names."""
     safe_env_names: list[str] = []
@@ -187,6 +202,7 @@ def capture_env_provenance(cwd: Path) -> EnvProvenance:
         cpu_count=os.cpu_count() or 1,
         cwd=str(cwd.resolve()),
         packages=capture_package_snapshot(),
+        lockfiles=capture_lockfile_snapshot(cwd),
         env_var_names=safe_env_names,
         omitted_secret_env_count=omitted,
     )

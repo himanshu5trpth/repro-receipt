@@ -107,6 +107,7 @@ class EnvProvenance:
     packages: dict[str, str] = field(default_factory=dict)
     env_var_names: list[str] = field(default_factory=list)
     omitted_secret_env_count: int = 0
+    lockfiles: dict[str, str] | None = None  # None for receipts without a snapshot
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -125,6 +126,10 @@ class EnvProvenance:
             packages={str(k): str(v) for k, v in (data.get("packages") or {}).items()},
             env_var_names=list(data.get("env_var_names") or []),
             omitted_secret_env_count=int(data.get("omitted_secret_env_count", 0)),
+            lockfiles=(
+                {str(k): str(v) for k, v in data["lockfiles"].items()}
+                if data.get("lockfiles") is not None else None
+            ),
         )
 
 

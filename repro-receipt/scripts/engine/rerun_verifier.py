@@ -26,7 +26,7 @@ from .models import (
     VerificationCheck,
     VerificationResult,
 )
-from .provenance import capture_git_provenance, capture_package_snapshot
+from .provenance import capture_git_provenance, capture_lockfile_snapshot, capture_package_snapshot
 from .run_capture import execute_bounded_command
 
 
@@ -260,6 +260,19 @@ def verify_receipt(
         elif act_ver != exp_ver:
             env_diffs.append({"key": f"package:{pkg}", "expected": exp_ver, "actual": act_ver})
 
+    if receipt.environment.lockfiles is not None:
+        try:
+            current_lockfiles = capture_lockfile_snapshot(base_dir)
+        except OSError:
+            env_diffs.append({"key": "lockfiles", "expected": "readable", "actual": "UNREADABLE"})
+        else:
+            expected_lockfiles = receipt.environment.lockfiles
+            for name in sorted(expected_lockfiles.keys() | current_lockfiles.keys()):
+                expected = expected_lockfiles.get(name, "MISSING")
+                actual = current_lockfiles.get(name, "MISSING")
+                if expected != actual:
+                    env_diffs.append({"key": f"lockfile:{name}", "expected": expected, "actual": actual})
+
     if env_diffs:
         if ignore_env_drift:
             checks.append(VerificationCheck("environment", "WARN", f"{len(env_diffs)} environment drift item(s) ignored."))
@@ -435,6 +448,17 @@ def diff_receipts(path_a: Path, path_b: Path) -> ReceiptDiff:
         vb = rec_b.environment.packages.get(pkg)
         if va != vb:
             env_changes.append({"field": f"package:{pkg}", "a": va, "b": vb})
+
+    # Compare only when both receipts captured a snapshot; None is unknown,
+    # whereas an empty mapping means no supported lockfiles were present.
+    locks_a = rec_a.environment.lockfiles
+    locks_b = rec_b.environment.lockfiles
+    if locks_a is not None and locks_b is not None:
+        for name in sorted(locks_a.keys() | locks_b.keys()):
+            va = locks_a.get(name)
+            vb = locks_b.get(name)
+            if va != vb:
+                env_changes.append({"field": f"lockfile:{name}", "a": va, "b": vb})
 
     exec_changes: list[dict[str, Any]] = []
     for fld in ("command", "seed", "exit_code"):
