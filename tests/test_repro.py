@@ -420,6 +420,47 @@ class TestReproEngine(unittest.TestCase):
 
             self.assertTrue(diff_receipts(p1, p1).identical)
 
+            # All provenance except lockfiles stays the same.
+            h1, h2, h3 = "1" * 64, "2" * 64, "3" * 64
+            cases = [
+                ("equal", {"uv.lock": h1}, {"uv.lock": h1}, []),
+                ("empty", {}, {}, []),
+                ("added", {}, {"uv.lock": h1}, [
+                    {"field": "lockfile:uv.lock", "a": None, "b": h1},
+                ]),
+                ("removed", {"uv.lock": h1}, {}, [
+                    {"field": "lockfile:uv.lock", "a": h1, "b": None},
+                ]),
+                ("changed", {"uv.lock": h1}, {"uv.lock": h2}, [
+                    {"field": "lockfile:uv.lock", "a": h1, "b": h2},
+                ]),
+                ("multiple", {"uv.lock": h1, "poetry.lock": h2},
+                 {"uv.lock": h3, "environment.yml": h1}, [
+                    {"field": "lockfile:environment.yml", "a": None, "b": h1},
+                    {"field": "lockfile:poetry.lock", "a": h2, "b": None},
+                    {"field": "lockfile:uv.lock", "a": h1, "b": h3},
+                ]),
+                ("legacy omitted a", "absent", {"uv.lock": h1}, []),
+                ("legacy omitted b", {"uv.lock": h1}, "absent", []),
+                ("legacy null a", None, {"uv.lock": h1}, []),
+                ("legacy null b", {"uv.lock": h1}, None, []),
+                ("legacy both", "absent", None, []),
+            ]
+            snapshot_a = work / "snapshot-a.json"
+            snapshot_b = work / "snapshot-b.json"
+            for name, locks_a, locks_b, expected in cases:
+                with self.subTest(name=name):
+                    for path, locks in ((snapshot_a, locks_a), (snapshot_b, locks_b)):
+                        data = rec1.to_dict()
+                        if locks == "absent":
+                            data["environment"].pop("lockfiles", None)
+                        else:
+                            data["environment"]["lockfiles"] = locks
+                        path.write_text(json.dumps(data), encoding="utf-8")
+                    diff = diff_receipts(snapshot_a, snapshot_b)
+                    self.assertEqual(diff.env_changes, expected)
+                    self.assertEqual(diff.identical, not expected)
+
             cmd2 = f'"{sys.executable}" run_ridge.py --input data/features.csv --out-metrics metrics.json --out-preds predictions.csv --seed 99'
             rec2, _ = capture_run(cmd=cmd2, cwd=work, inputs=["data/features.csv"], outputs=["metrics.json"], seed=99)
             p2 = work / "r2.json"

@@ -449,6 +449,17 @@ def diff_receipts(path_a: Path, path_b: Path) -> ReceiptDiff:
         if va != vb:
             env_changes.append({"field": f"package:{pkg}", "a": va, "b": vb})
 
+    # Compare only when both receipts captured a snapshot; None is unknown,
+    # whereas an empty mapping means no supported lockfiles were present.
+    locks_a = rec_a.environment.lockfiles
+    locks_b = rec_b.environment.lockfiles
+    if locks_a is not None and locks_b is not None:
+        for name in sorted(locks_a.keys() | locks_b.keys()):
+            va = locks_a.get(name)
+            vb = locks_b.get(name)
+            if va != vb:
+                env_changes.append({"field": f"lockfile:{name}", "a": va, "b": vb})
+
     exec_changes: list[dict[str, Any]] = []
     for fld in ("command", "seed", "exit_code"):
         va = getattr(rec_a.execution, fld)
