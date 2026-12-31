@@ -110,6 +110,17 @@ def generate_verify_md(receipt: Receipt, receipt_filename: str = "repro-receipt.
         sha = item.sha256 or "MISSING"
         lines.append(f"| `{item.role}` | `{item.path}` | `{sha}` | {item.size_bytes} |")
 
+    if receipt.environment.lockfiles:
+        lines.extend([
+            "",
+            "## Lockfile Provenance",
+            "",
+            "Lockfiles are not automatically included in the bundle. Missing recorded files "
+            "trigger ENV_DRIFT during verification. Supply the original, reviewed lockfiles "
+            "before verifying; the bundle author can use --allowlist (for example, "
+            "--allowlist uv.lock) after checking contents for credentials or private URLs.",
+        ])
+
     lines.extend(
         [
             "",

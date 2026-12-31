@@ -11,7 +11,7 @@ Every captured run produces a self-contained JSON ledger with five top-level sec
 | `receipt_id` | string | Deterministic identifier (`repro-<12-hex>`). |
 | `created_at_utc` | string | ISO-8601 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`). |
 | `git` | object | Commit SHA, branch, dirty flag, dirty file list, `diff_hash`, and redacted `remote_url`. |
-| `environment` | object | Python version/implementation, OS/CPU descriptors, `cwd`, sorted `packages` lock from `importlib.metadata`, non-secret `env_var_names`, and `omitted_secret_env_count`. |
+| `environment` | object | Python version/implementation, OS/CPU descriptors, `cwd`, sorted `packages` lock from `importlib.metadata`, optional `lockfiles` mapping of root lockfile names to SHA-256 digests (empty when none exist; absent/null in older receipts), non-secret `env_var_names`, and `omitted_secret_env_count`. |
 | `execution` | object | Redacted `command`, `redactions_applied`, `seed`, `timeout_seconds`, `exit_code`, `duration_seconds`, `stdout_sha256`, `stderr_sha256`, `stdout_preview`, `stderr_preview`, and `timed_out`. |
 | `inputs` | array | List of `ArtifactRecord` objects for declared `--inputs`. |
 | `outputs` | array | List of `ArtifactRecord` objects for declared `--outputs`. |

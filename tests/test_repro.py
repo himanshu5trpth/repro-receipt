@@ -277,6 +277,79 @@ class TestReproEngine(unittest.TestCase):
             res_drift = verify_receipt(drift_path, cwd=work, allow_dirty=True)
             self.assertEqual(res_drift.status, ENV_DRIFT)
 
+    def test_lockfile_provenance_and_drift(self) -> None:
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for name in ("uv.lock", "poetry.lock", "environment.yml"):
+                (work / name).write_bytes(name.encode("utf-8"))
+            receipt, code = capture_run(
+                cmd=f'"{sys.executable}" -c "print(1)"', cwd=work,
+                inputs=[], outputs=[],
+            )
+            self.assertEqual(code, 0)
+            data = receipt.to_dict()
+            self.assertEqual(data["environment"]["lockfiles"], {
+                name: hashlib.sha256(name.encode("utf-8")).hexdigest()
+                for name in ("uv.lock", "poetry.lock", "environment.yml")
+            })
+            rpath = work / "repro-receipt.json"
+            rpath.write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual(verify_receipt(rpath, cwd=work).status, VERIFIED_EXACT)
+
+            (work / "uv.lock").write_bytes(b"changed")
+            (work / "poetry.lock").unlink()
+            result = verify_receipt(rpath, cwd=work)
+            self.assertEqual(result.status, ENV_DRIFT)
+            self.assertEqual({item["key"] for item in result.env_diffs},
+                             {"lockfile:uv.lock", "lockfile:poetry.lock"})
+            self.assertEqual(verify_receipt(rpath, cwd=work, ignore_env_drift=True).status,
+                             VERIFIED_EXACT)
+
+            # An older receipt contains no lockfile snapshot, not an empty snapshot.
+            del data["environment"]["lockfiles"]
+            rpath.write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual(verify_receipt(rpath, cwd=work).status, VERIFIED_EXACT)
+
+    def test_bundle_lockfiles_require_explicit_inclusion(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "uv.lock").write_bytes(b"version = 1")
+            receipt, code = capture_run(
+                cmd=f'"{sys.executable}" -c "print(1)"', cwd=work,
+                inputs=[], outputs=[],
+            )
+            self.assertEqual(code, 0)
+            rpath = work / "repro-receipt.json"
+            rpath.write_text(json.dumps(receipt.to_dict()), encoding="utf-8")
+            for allowlist, expected in (([], ENV_DRIFT), (["uv.lock"], VERIFIED_EXACT)):
+                with self.subTest(allowlist=allowlist):
+                    bundle = work / f"bundle-{len(allowlist)}.zip"
+                    create_bundle(rpath, bundle, cwd=work, extra_allowlist=allowlist)
+                    extracted = work / f"extracted-{len(allowlist)}"
+                    with zipfile.ZipFile(bundle) as zf:
+                        self.assertEqual("uv.lock" in zf.namelist(), bool(allowlist))
+                        self.assertIn("--allowlist uv.lock", zf.read("VERIFY.md").decode("utf-8"))
+                        zf.extractall(extracted)
+                    result = verify_receipt(extracted / "repro-receipt.json", cwd=extracted)
+                    self.assertEqual(result.status, expected)
+
+    def test_new_lockfile_triggers_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            receipt, code = capture_run(
+                cmd=f'"{sys.executable}" -c "print(1)"', cwd=work,
+                inputs=[], outputs=[],
+            )
+            self.assertEqual(code, 0)
+            rpath = work / "repro-receipt.json"
+            rpath.write_text(json.dumps(receipt.to_dict()), encoding="utf-8")
+            (work / "uv.lock").write_bytes(b"new")
+            result = verify_receipt(rpath, cwd=work)
+            self.assertEqual(result.status, ENV_DRIFT)
+            self.assertEqual(result.env_diffs[0]["key"], "lockfile:uv.lock")
+
     def test_secret_redaction_and_safe_bundle_exclusions(self) -> None:
         raw = 'TOKEN=supersecret123 python train.py --api-key="sk-secretkeyvalue99999999" -H "Authorization: Bearer mytoken12345"'
         redacted, count = redact_command(raw)

@@ -26,7 +26,7 @@ from .models import (
     VerificationCheck,
     VerificationResult,
 )
-from .provenance import capture_git_provenance, capture_package_snapshot
+from .provenance import capture_git_provenance, capture_lockfile_snapshot, capture_package_snapshot
 from .run_capture import execute_bounded_command
 
 
@@ -259,6 +259,19 @@ def verify_receipt(
             env_diffs.append({"key": f"package:{pkg}", "expected": exp_ver, "actual": "MISSING"})
         elif act_ver != exp_ver:
             env_diffs.append({"key": f"package:{pkg}", "expected": exp_ver, "actual": act_ver})
+
+    if receipt.environment.lockfiles is not None:
+        try:
+            current_lockfiles = capture_lockfile_snapshot(base_dir)
+        except OSError:
+            env_diffs.append({"key": "lockfiles", "expected": "readable", "actual": "UNREADABLE"})
+        else:
+            expected_lockfiles = receipt.environment.lockfiles
+            for name in sorted(expected_lockfiles.keys() | current_lockfiles.keys()):
+                expected = expected_lockfiles.get(name, "MISSING")
+                actual = current_lockfiles.get(name, "MISSING")
+                if expected != actual:
+                    env_diffs.append({"key": f"lockfile:{name}", "expected": expected, "actual": actual})
 
     if env_diffs:
         if ignore_env_drift:

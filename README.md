@@ -104,7 +104,7 @@ repro ci-template --output .github/workflows/repro-verify.yml
 
 ![Full component architecture showing provenance capture, streaming SHA-256 hasher, bounded runner, 9-verdict verifier, safe bundler, and HTML receipt](assets/architecture.png)
 
-1. **Provenance and secret redaction (`provenance.py`).** Before running your command, Repro Receipt reads the current git commit SHA, branch, dirty working-tree file list, and a SHA-256 hash of `git diff HEAD`. It locks the Python version, OS and CPU descriptors, and installed package versions from `importlib.metadata`. Any inline secrets in `--cmd` (`--api-key`, `TOKEN=...`, `Bearer ...`, credentialed URLs) are scrubbed to `[REDACTED]`, and secret-named environment variables are omitted from the receipt.
+1. **Provenance and secret redaction (`provenance.py`).** Before running your command, Repro Receipt reads the current git commit SHA, branch, dirty working-tree file list, and a SHA-256 hash of `git diff HEAD`. It locks the Python version, OS and CPU descriptors, and installed package versions from `importlib.metadata`. It also captures SHA-256 digests (not contents) of regular `uv.lock`, `poetry.lock`, and `environment.yml` files in the working directory; added, removed, or modified files trigger `ENV_DRIFT` during verification. Receipts without this snapshot remain verifiable. Any inline secrets in `--cmd` (`--api-key`, `TOKEN=...`, `Bearer ...`, credentialed URLs) are scrubbed to `[REDACTED]`, and secret-named environment variables are omitted from the receipt.
 2. **Streaming artifact hashing (`artifact_hasher.py`).** Declared `--inputs` and `--outputs` are hashed in 64 KB streaming chunks via SHA-256 alongside byte sizes and line or row counts. For `.csv`, `.tsv`, and `.json` files, Repro Receipt also extracts ordered numeric vectors and named metric maps so verification can check bounded numeric drift when exact bytes shift.
 3. **Explicit bounded capture (`run_capture.py`).** Repro Receipt never guesses which script in a repository to run. It executes only the explicit `--cmd` you supply under `--timeout`, hashes stdout and stderr, and seals everything into `repro-receipt.json`.
 4. **Disk and rerun verification (`rerun_verifier.py`).** Running `repro verify` checks recorded execution status, input SHA-256 digests, git state, environment package locks, and output hashes. Adding `--rerun` re-executes the recorded command within `--timeout`. If output hashes differ due to non-numeric timestamps or tiny float noise while numeric metrics remain inside `--rtol` and `--atol`, the verifier returns `VERIFIED_WITHIN_TOLERANCE` instead of rejecting the run.
@@ -119,7 +119,7 @@ repro ci-template --output .github/workflows/repro-verify.yml
 | `INPUT_MISMATCH` | 1 | One or more declared inputs are missing or changed SHA-256 |
 | `OUTPUT_MISMATCH` | 1 | Outputs are missing, non-numeric outputs shifted, or numeric deltas exceed tolerance |
 | `DIRTY_GIT_STATE` | 1 | Uncommitted changes or git commit drift detected without `--allow-dirty` |
-| `ENV_DRIFT` | 1 | Python version, OS, or locked package versions drifted from the receipt |
+| `ENV_DRIFT` | 1 | Python version, OS, locked package versions, or captured lockfiles drifted from the receipt |
 | `RUN_FAILED` | 1 | Original capture or `--rerun` command exited non-zero or timed out |
 | `NOT_RUN` | 1 | Receipt has no completed execution (`exit_code` is null) |
 | `UNKNOWN` | 1 | Receipt file is missing, unreadable, or malformed |
@@ -143,6 +143,19 @@ Supported flags:
 - `--receipt FILE`, `--rerun`, `--rtol FLOAT`, `--atol FLOAT`, `--allow-dirty`, `--ignore-env-drift`: Receipt target, bounded rerun, numeric tolerance (`1e-5` / `1e-8` defaults), and strictness overrides.
 - `--bundle-out FILE`, `--allowlist PATH...`, `--max-file-mb FLOAT`: Bundle destination and explicit size/path allowlist overrides.
 - `--config FILE`, `--output FILE`, `--format {terminal,json,markdown,html}`, `--verbose`, `--quiet`, `--dry-run`, `--help`, `--version`: Shared configuration, report destination, output format, verbosity, dry-run preview, and CLI metadata.
+
+### Sharing lockfile provenance in a bundle
+
+The receipt stores only lockfile names and digests. Lockfiles are not automatically added to a bundle.
+Review their contents for credentials or private URLs before sharing. Include reviewed files explicitly,
+for example:
+
+```sh
+repro bundle --receipt repro-receipt.json --bundle-out repro-bundle.zip --allowlist uv.lock
+```
+
+If recorded lockfiles are absent from an extracted bundle, verification reports `ENV_DRIFT`.
+Supply the original, reviewed lockfiles before verifying. Existing bundling rules still apply.
 
 ### Ignoring transient files in directory hashes
 
